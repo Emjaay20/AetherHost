@@ -22,7 +22,12 @@ func suspendApps(controlPlaneURL string) {
 		)
 		appLog.Info("suspending container")
 
-		_ = exec.Command("docker", "compose", "-f", fmt.Sprintf("./deployments/%s/docker-compose.yml", safeName), "-p", "aetherhost-"+safeName, "stop").Run()
+		appDir := fmt.Sprintf("./deployments/%s", safeName)
+		for _, slot := range []string{slotLegacy, slotBlue, slotGreen} {
+			composeFile := blueGreenComposeFile(appDir, slot)
+			project := blueGreenProjectName(safeName, slot)
+			_ = exec.Command("docker", "compose", "-f", composeFile, "-p", project, "stop").Run()
+		}
 
 		updateAppStatus(controlPlaneURL, app.ID, "suspended")
 		appLog.Info("workload suspended")

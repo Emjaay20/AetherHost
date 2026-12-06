@@ -1,0 +1,63 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestNextBlueGreenSlot(t *testing.T) {
+	cases := []struct {
+		active string
+		want   string
+	}{
+		{"", slotBlue},
+		{slotLegacy, slotBlue},
+		{slotBlue, slotGreen},
+		{slotGreen, slotBlue},
+	}
+	for _, tc := range cases {
+		if got := nextBlueGreenSlot(tc.active); got != tc.want {
+			t.Fatalf("nextBlueGreenSlot(%q) = %q, want %q", tc.active, got, tc.want)
+		}
+	}
+}
+
+func TestSupportsBlueGreenDeploy(t *testing.T) {
+	if !supportsBlueGreenDeploy(Application{Runtime: "github", GithubRepo: "https://github.com/Emjaay20/abhieze-Website.git"}) {
+		t.Fatal("expected github runtime to support blue-green deploy")
+	}
+	if !supportsBlueGreenDeploy(Application{Runtime: "nodejs"}) {
+		t.Fatal("expected nodejs runtime to support blue-green deploy")
+	}
+	if supportsBlueGreenDeploy(Application{Runtime: "docker"}) {
+		t.Fatal("expected multi-service docker runtime to fall back to build-before-up")
+	}
+	if supportsBlueGreenDeploy(Application{Runtime: "wordpress"}) {
+		t.Fatal("expected wordpress workload to use workload provisioner")
+	}
+}
+
+func TestRenderBlueGreenComposeDistinctSlotsAndHealthcheck(t *testing.T) {
+	app := Application{
+		Name:       "abhieze-website",
+		Runtime:    "github",
+		GithubRepo: "https://github.com/Emjaay20/abhieze-Website.git",
+		HealthPath: "/api/health",
+	}
+
+	blue := renderBlueGreenCompose(app, "abhieze-website", slotBlue, "/srv/cp", "/srv/projects", "aetherhost.app", 3000, "/api/health")
+	green := renderBlueGreenCompose(app, "abhieze-website", slotGreen, "/srv/cp", "/srv/projects", "aetherhost.app", 3000, "/api/health")
+
+	if !strings.Contains(blue, "traefik.http.routers.abhieze-website-blue.rule=Host(`abhieze-website.aetherhost.app`)") {
+		t.Fatalf("blue compose missing slot router label:\n%s", blue)
+	}
+	if !strings.Contains(green, "traefik.http.routers.abhieze-website-green.rule=Host(`abhieze-website.aetherhost.app`)") {
+		t.Fatalf("green compose missing slot router label:\n%s", green)
+	}
+	if !strings.Contains(blue, "loadbalancer.healthcheck.path=/api/health") {
+		t.Fatalf("blue compose missing traefik healthcheck label:\n%s", blue)
+	}
+	if !strings.Contains(green, "restart: unless-stopped") {
+		t.Fatalf("green compose missing restart policy:\n%s", green)
+	}
+}
