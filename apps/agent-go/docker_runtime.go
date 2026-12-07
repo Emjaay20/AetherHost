@@ -74,7 +74,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=aetherhost-net"
-      - "traefik.http.routers.%s-app.rule=Host(%s)"%s
+      - "traefik.http.routers.%s-app.rule=%s"%s
       - "traefik.http.services.%s-app.loadbalancer.server.port=%d"
     networks:
       - aetherhost-net

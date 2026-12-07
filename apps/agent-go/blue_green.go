@@ -90,6 +90,18 @@ func resolveTraefikHealthPath(app Application, appDir string) string {
 	return ""
 }
 
+func traefikHostRule(safeName, baseDomain, customDomain string) string {
+	rule := "Host(`" + safeName + "." + baseDomain + "`)"
+	trimmed := strings.TrimSpace(customDomain)
+	if trimmed != "" {
+		rule += " || Host(`" + trimmed + "`)"
+		if !strings.HasPrefix(trimmed, "www.") && strings.Count(trimmed, ".") == 1 {
+			rule += " || Host(`www." + trimmed + "`)"
+		}
+	}
+	return rule
+}
+
 // renderBlueGreenCompose renders a slot-isolated Docker Compose definition that
 // joins the shared <safeName>-app Traefik router/service load-balancer pool.
 // Sharing the router and service name avoids duplicate-priority router
@@ -101,10 +113,7 @@ func renderBlueGreenCompose(app Application, safeName, slot, controlPlaneRoot, p
 	}
 	routerName := fmt.Sprintf("%s-app", safeName)
 
-	hostRule := "`" + safeName + "." + baseDomain + "`"
-	if app.CustomDomain != "" {
-		hostRule += " || Host(`" + app.CustomDomain + "`)"
-	}
+	hostRule := traefikHostRule(safeName, baseDomain, app.CustomDomain)
 
 	tlsLabels := ""
 	if baseDomain != "localhost" && baseDomain != "127.0.0.1" && !strings.HasSuffix(baseDomain, ".localhost") && baseDomain != "" {
@@ -133,7 +142,7 @@ services:
 %s    labels:
       - "traefik.enable=true"
       - "traefik.docker.network=aetherhost-net"
-      - "traefik.http.routers.%s.rule=Host(%s)"%s
+      - "traefik.http.routers.%s.rule=%s"%s
       - "traefik.http.services.%s.loadbalancer.server.port=%d"%s
     networks:
       - aetherhost-net
@@ -156,7 +165,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=aetherhost-net"
-      - "traefik.http.routers.%s.rule=Host(%s)"%s
+      - "traefik.http.routers.%s.rule=%s"%s
       - "traefik.http.services.%s.loadbalancer.server.port=%d"%s
     networks:
       - aetherhost-net
