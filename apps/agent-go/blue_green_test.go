@@ -37,7 +37,7 @@ func TestSupportsBlueGreenDeploy(t *testing.T) {
 	}
 }
 
-func TestRenderBlueGreenComposeDistinctSlotsAndHealthcheck(t *testing.T) {
+func TestRenderBlueGreenComposeSharedPoolAndHealthcheck(t *testing.T) {
 	app := Application{
 		Name:       "abhieze-website",
 		Runtime:    "github",
@@ -48,16 +48,21 @@ func TestRenderBlueGreenComposeDistinctSlotsAndHealthcheck(t *testing.T) {
 	blue := renderBlueGreenCompose(app, "abhieze-website", slotBlue, "/srv/cp", "/srv/projects", "aetherhost.app", 3000, "/api/health")
 	green := renderBlueGreenCompose(app, "abhieze-website", slotGreen, "/srv/cp", "/srv/projects", "aetherhost.app", 3000, "/api/health")
 
-	if !strings.Contains(blue, "traefik.http.routers.abhieze-website-blue.rule=Host(`abhieze-website.aetherhost.app`)") {
-		t.Fatalf("blue compose missing slot router label:\n%s", blue)
+	if !strings.Contains(blue, "traefik.http.routers.abhieze-website-app.rule=Host(`abhieze-website.aetherhost.app`)") {
+		t.Fatalf("blue compose missing shared router label:\n%s", blue)
 	}
-	if !strings.Contains(green, "traefik.http.routers.abhieze-website-green.rule=Host(`abhieze-website.aetherhost.app`)") {
-		t.Fatalf("green compose missing slot router label:\n%s", green)
+	if !strings.Contains(green, "traefik.http.routers.abhieze-website-app.rule=Host(`abhieze-website.aetherhost.app`)") {
+		t.Fatalf("green compose missing shared router label:\n%s", green)
 	}
 	if !strings.Contains(blue, "loadbalancer.healthcheck.path=/api/health") {
 		t.Fatalf("blue compose missing traefik healthcheck label:\n%s", blue)
 	}
 	if !strings.Contains(green, "restart: unless-stopped") {
 		t.Fatalf("green compose missing restart policy:\n%s", green)
+	}
+
+	noHealth := renderBlueGreenCompose(app, "abhieze-website", slotBlue, "/srv/cp", "/srv/projects", "aetherhost.app", 3000, "")
+	if strings.Contains(noHealth, "loadbalancer.healthcheck.path") {
+		t.Fatalf("compose should omit traefik healthcheck when healthPath is empty:\n%s", noHealth)
 	}
 }

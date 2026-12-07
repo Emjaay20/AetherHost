@@ -74,14 +74,32 @@ func detectActiveBlueGreenSlot(safeName string) string {
 	return ""
 }
 
-// renderBlueGreenCompose renders a slot-isolated Docker Compose definition with
-// unique Traefik router/service names and active Traefik healthchecks so both
-// slots can coexist cleanly during zero-downtime cutovers.
+// resolveTraefikHealthPath picks a safe active Traefik healthcheck path only
+// when explicitly configured or declared by the repository. Returning "" omits
+// Traefik's active HTTP healthcheck so apps without /api/health are never
+// falsely marked 503 Unhealthy.
+func resolveTraefikHealthPath(app Application, appDir string) string {
+	if app.HealthPath != "" && healthPathPattern.MatchString(app.HealthPath) {
+		return app.HealthPath
+	}
+	if app.GithubRepo != "" {
+		if inferred := inferRepositoryHealthPaths(appDir); len(inferred) > 0 && healthPathPattern.MatchString(inferred[0]) {
+			return inferred[0]
+		}
+	}
+	return ""
+}
+
+// renderBlueGreenCompose renders a slot-isolated Docker Compose definition that
+// joins the shared <safeName>-app Traefik router/service load-balancer pool.
+// Sharing the router and service name avoids duplicate-priority router
+// collisions in Traefik and allows seamless zero-downtime cutovers (including
+// the first migration from a legacy container).
 func renderBlueGreenCompose(app Application, safeName, slot, controlPlaneRoot, projectsRoot, baseDomain string, port int, healthPath string) string {
 	if port <= 0 {
 		port = 3000
 	}
-	routerName := fmt.Sprintf("%s-%s", safeName, slot)
+	routerName := fmt.Sprintf("%s-app", safeName)
 
 	hostRule := "`" + safeName + "." + baseDomain + "`"
 	if app.CustomDomain != "" {
@@ -99,7 +117,7 @@ func renderBlueGreenCompose(app Application, safeName, slot, controlPlaneRoot, p
 	hcLabels := ""
 	if healthPath != "" && healthPathPattern.MatchString(healthPath) {
 		hcLabels = fmt.Sprintf(
-			"\n      - \"traefik.http.services.%s.loadbalancer.healthcheck.path=%s\"\n      - \"traefik.http.services.%s.loadbalancer.healthcheck.interval=3s\"\n      - \"traefik.http.services.%s.loadbalancer.healthcheck.timeout=2s\"",
+			"\n      - \"traefik.http.services.%s.loadbalancer.healthcheck.path=%s\"\n      - \"traefik.http.services.%s.loadbalancer.healthcheck.interval=2s\"\n      - \"traefik.http.services.%s.loadbalancer.healthcheck.timeout=2s\"",
 			routerName, healthPath, routerName, routerName,
 		)
 	}
@@ -184,10 +202,7 @@ func deployBlueGreen(app Application, appLog *slog.Logger, safeName, appDir, con
 	if port == 0 {
 		port = 3000
 	}
-	healthPath := app.HealthPath
-	if healthPath == "" {
-		healthPath = "/api/health"
-	}
+	healthPath := resolveTraefikHealthPath(app, appDir)
 
 	composeContent := renderBlueGreenCompose(app, safeName, targetSlot, controlPlaneRoot, projectsRoot, baseDomain, port, healthPath)
 	if err := os.WriteFile(targetComposeFile, []byte(composeContent), 0644); err != nil {
