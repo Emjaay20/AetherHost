@@ -38,5 +38,9 @@
     "android:apk": "npx eas-cli@latest build --platform android --profile preview",
     "lint": "expo lint"
   },
+  "overrides": {
+    "cross-spawn": ">=7.1.1",
+    "ws": ">=8.23.0"
+  },
   "private": true
 }

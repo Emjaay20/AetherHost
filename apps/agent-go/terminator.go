@@ -5,7 +5,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"os/exec"
 )
 
 func terminateApps(controlPlaneURL string) {
@@ -24,8 +23,11 @@ func terminateApps(controlPlaneURL string) {
 		)
 		appLog.Info("stopping and removing terminating container")
 
-		_ = exec.Command("docker", "compose", "-f", fmt.Sprintf("./deployments/%s/docker-compose.yml", safeName), "-p", "aetherhost-"+safeName, "down").Run()
-		_ = os.RemoveAll(fmt.Sprintf("./deployments/%s", safeName))
+		appDir := fmt.Sprintf("./deployments/%s", safeName)
+		for _, slot := range []string{slotLegacy, slotBlue, slotGreen} {
+			stopAndRemoveSlot(appDir, safeName, slot)
+		}
+		_ = os.RemoveAll(appDir)
 
 		delURL := fmt.Sprintf("%s/v1/applications/%s/hard", controlPlaneURL, app.ID)
 		delResp, err := doControlPlaneRequest("DELETE", delURL, nil)

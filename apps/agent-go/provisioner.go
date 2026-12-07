@@ -233,10 +233,26 @@ func provisionSingleApp(app Application, controlPlaneURL, controlPlaneRoot, proj
 		}
 	}
 
-	sendAppLog(controlPlaneURL, app.ID, fmt.Sprintf("[%s] Building and starting container via Docker Compose...", time.Now().Format("15:04:05")))
+	if supportsBlueGreenDeploy(app) {
+		deployBlueGreen(app, appLog, safeName, appDir, controlPlaneRoot, projectsRoot, baseDomain, controlPlaneURL)
+		return
+	}
+
+	sendAppLog(controlPlaneURL, app.ID, fmt.Sprintf("[%s] Building updated container image while live service stays online...", time.Now().Format("15:04:05")))
 	_ = exec.Command("docker", "network", "create", "aetherhost-net").Run()
-	_ = exec.Command("docker", "compose", "-f", fmt.Sprintf("%s/docker-compose.yml", appDir), "-p", "aetherhost-"+safeName, "down", "--remove-orphans").Run()
-	cmd := exec.Command("docker", "compose", "-f", fmt.Sprintf("%s/docker-compose.yml", appDir), "-p", "aetherhost-"+safeName, "up", "-d", "--build", "--force-recreate")
+	buildCmd := exec.Command("docker", "compose", "-f", fmt.Sprintf("%s/docker-compose.yml", appDir), "-p", "aetherhost-"+safeName, "build")
+	if buildOut, buildErr := buildCmd.CombinedOutput(); buildErr != nil {
+		errMsg := fmt.Sprintf("[%s] Docker build failed (existing container left running):\n%s", time.Now().Format("15:04:05"), string(buildOut))
+		sendAppLog(controlPlaneURL, app.ID, errMsg)
+		appLog.Error("docker compose build failed", slog.String("error", buildErr.Error()), slog.String("output", string(buildOut)))
+		if (len(app.AiFiles) > 0 || app.GithubRepo != "") && requestAutoFix(controlPlaneURL, app.ID, string(buildOut)) {
+			sendAppLog(controlPlaneURL, app.ID, fmt.Sprintf("[%s] Build failed. AI auto-fix applied; redeploying with corrected files...", time.Now().Format("15:04:05")))
+			return
+		}
+		updateAppStatus(controlPlaneURL, app.ID, "failed")
+		return
+	}
+	cmd := exec.Command("docker", "compose", "-f", fmt.Sprintf("%s/docker-compose.yml", appDir), "-p", "aetherhost-"+safeName, "up", "-d", "--force-recreate", "--remove-orphans")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		errMsg := fmt.Sprintf("[%s] Docker compose failed:\n%s", time.Now().Format("15:04:05"), string(output))
@@ -438,8 +454,11 @@ networks:
 }
 
 func waitForRuntimeHealth(app Application, appLog *slog.Logger, safeName, controlPlaneURL string) bool {
-
 	containerName := fmt.Sprintf("aetherhost-%s-app-1", safeName)
+	return waitForRuntimeHealthForContainer(app, appLog, safeName, containerName, controlPlaneURL)
+}
+
+func waitForRuntimeHealthForContainer(app Application, appLog *slog.Logger, safeName, containerName, controlPlaneURL string) bool {
 	appDir := filepath.Join("deployments", safeName)
 	port := detectAppPort(app, appDir)
 	if port == 0 {
