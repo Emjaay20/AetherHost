@@ -6,7 +6,7 @@ COPY apps/agent-go/ ./
 RUN CGO_ENABLED=0 GOOS=linux go build -a -ldflags '-extldflags "-static"' -o agent .
 
 FROM alpine:3.21
-RUN apk add --no-cache docker-cli docker-cli-compose git && \
+RUN apk upgrade --no-cache && apk add --no-cache docker-cli docker-cli-compose git && \
     (getent group docker >/dev/null || addgroup -S docker) && \
     adduser -S -D -H -G docker aether && \
     mkdir -p /app/deployments && \
