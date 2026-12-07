@@ -66,3 +66,22 @@ func TestRenderBlueGreenComposeSharedPoolAndHealthcheck(t *testing.T) {
 		t.Fatalf("compose should omit traefik healthcheck when healthPath is empty:\n%s", noHealth)
 	}
 }
+
+func TestTraefikHostRuleWithCustomDomain(t *testing.T) {
+	app := Application{
+		Name:         "abhieze-website",
+		Runtime:      "github",
+		GithubRepo:   "https://github.com/Emjaay20/abhieze-Website.git",
+		CustomDomain: "abhiezelimited.com",
+		HealthPath:   "/api/health",
+	}
+
+	compose := renderBlueGreenCompose(app, "abhieze-website", slotBlue, "/srv/cp", "/srv/projects", "aetherhost.app", 3000, "/api/health")
+	want := "traefik.http.routers.abhieze-website-app.rule=Host(`abhieze-website.aetherhost.app`) || Host(`abhiezelimited.com`) || Host(`www.abhiezelimited.com`)"
+	if !strings.Contains(compose, want) {
+		t.Fatalf("expected valid Traefik Host rule %q, got:\n%s", want, compose)
+	}
+	if strings.Contains(compose, "Host(`abhieze-website.aetherhost.app` ||") {
+		t.Fatalf("found malformed nested Host() rule:\n%s", compose)
+	}
+}

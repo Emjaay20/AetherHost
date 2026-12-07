@@ -397,10 +397,7 @@ func provisionWorkloadApp(app Application, appLog *slog.Logger, safeName, appDir
 }
 
 func renderRuntimeCompose(app Application, safeName, controlPlaneRoot, projectsRoot, baseDomain string) string {
-	hostRule := "`" + safeName + "." + baseDomain + "`"
-	if app.CustomDomain != "" {
-		hostRule += " || Host(`" + app.CustomDomain + "`)"
-	}
+	hostRule := traefikHostRule(safeName, baseDomain, app.CustomDomain)
 
 	tlsLabels := ""
 	if baseDomain != "localhost" && baseDomain != "127.0.0.1" && !strings.HasSuffix(baseDomain, ".localhost") && baseDomain != "" {
@@ -417,7 +414,7 @@ services:
 %s    labels:
       - "traefik.enable=true"
       - "traefik.docker.network=aetherhost-net"
-      - "traefik.http.routers.%s-app.rule=Host(%s)"%s
+      - "traefik.http.routers.%s-app.rule=%s"%s
       - "traefik.http.services.%s-app.loadbalancer.server.port=3000"
     networks:
       - aetherhost-net
@@ -443,7 +440,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=aetherhost-net"
-      - "traefik.http.routers.%s-app.rule=Host(%s)"%s
+      - "traefik.http.routers.%s-app.rule=%s"%s
       - "traefik.http.services.%s-app.loadbalancer.server.port=3000"
     networks:
       - aetherhost-net
