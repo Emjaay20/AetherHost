@@ -41,5 +41,9 @@ docker exec aetherhost-dashboard wget -q --spider http://127.0.0.1:3000/docs
 # rollout; restarting either can remove routes for all hosted applications.
 "${standby[@]}" up -d --no-deps --no-build --wait --wait-timeout 180 agent
 echo 'Removing temporary standbys after primary readiness'
-"${standby[@]}" stop -t 15 dashboard-standby api-standby
+"${standby[@]}" stop -t 15 dashboard-standby
+# Its requests depend on the standby API. Drain it completely before removing
+# that API, and allow Traefik's Docker provider to drop the old endpoint.
+sleep 5
+"${standby[@]}" stop -t 15 api-standby
 "${standby[@]}" rm -f dashboard-standby api-standby

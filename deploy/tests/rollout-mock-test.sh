@@ -22,7 +22,8 @@ const order = [
   'up -d --no-deps --no-build --wait --wait-timeout 180 dashboard-standby',
   '-f deploy/control-plane-dashboard-standby-api.yml up -d --no-deps --no-build --wait --wait-timeout 180 dashboard',
   'up -d --no-deps --no-build --wait --wait-timeout 180 api',
-  'stop -t 15 dashboard-standby api-standby',
+  'stop -t 15 dashboard-standby',
+  'stop -t 15 api-standby',
 ];
 let previous = -1;
 for (const s of order) { const index = find(s); if (index <= previous) throw new Error(`missing or out-of-order: ${s}`); previous = index; }
@@ -32,7 +33,7 @@ for failure in 'up -d --no-deps --no-build --wait --wait-timeout 180 api-standby
   : > "$ROLLOUT_TEST_LOG"
   export ROLLOUT_FAIL="$failure"
   if bash deploy/rollout-control-plane.sh >/dev/null 2>&1; then echo "Expected failure: $failure" >&2; exit 1; fi
-  if grep -Eq '(^| )stop -t 15 dashboard-standby api-standby|(^| )rm -f dashboard-standby api-standby' "$ROLLOUT_TEST_LOG"; then
+  if grep -Eq '(^| )stop -t 15 (dashboard-standby|api-standby)|(^| )rm -f dashboard-standby api-standby' "$ROLLOUT_TEST_LOG"; then
     echo 'A failed rollout removed standbys' >&2; exit 1
   fi
 done
