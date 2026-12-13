@@ -147,6 +147,11 @@ jobs:
           go vet ./...
           go test -v ./...
 
+      - name: Exercise Dockerfile-free npm build
+        if: github.event_name == 'push' || needs.changes.outputs.go == 'true'
+        working-directory: apps/agent-go
+        run: AETHERHOST_DOCKER_INTEGRATION=1 go test -v -run '^TestGitHubNpmFallbackDockerIntegration$' ./...
+
   rust-crates:
     name: Rust Crates (aether-core, aether-cli, aether-logd, aether-router)
     needs: [changes]
