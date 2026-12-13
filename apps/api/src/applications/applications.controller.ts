@@ -9,13 +9,17 @@ import {
   Query,
   Header,
   ForbiddenException,
+  Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { Runtime } from '@aetherhost/domain';
 import { ApplicationsService } from './applications.service';
+import { GithubAppService } from './github-app.service';
 import { createAetherPressLaunchpadFiles } from './aetherpress-launchpad.template';
 import { CreateApplicationDto } from './dto/create-application.dto';
 import { CreateAetherPressLaunchpadDto } from './dto/create-aetherpress-launchpad.dto';
 import { InspectRepositoryDto } from './dto/inspect-repository.dto';
+import { GithubAppCallbackDto } from './dto/github-app.dto';
 import {
   AddApplicationLogDto,
   UpdateApplicationStatusDto,
@@ -29,7 +33,10 @@ import { Public } from '../auth/public.decorator';
 
 @Controller('v1/applications')
 export class ApplicationsController {
-  constructor(private readonly applicationsService: ApplicationsService) {}
+  constructor(
+    private readonly applicationsService: ApplicationsService,
+    @Optional() private readonly githubAppService?: GithubAppService,
+  ) {}
 
   @Public()
   @Get('preview/:safeName')
@@ -114,6 +121,64 @@ export class ApplicationsController {
       false,
       false,
     );
+  }
+
+  @Get('github/repositories')
+  @Header('Cache-Control', 'no-store')
+  listGithubRepositories(
+    @TenantId() tenantId: string,
+    @Query('q') query?: string,
+  ) {
+    if (tenantId === SYSTEM_TENANT_ID) {
+      throw new ForbiddenException('System agent cannot list tenant GitHub repositories');
+    }
+    if (!this.githubAppService) {
+      throw new ServiceUnavailableException('GitHub integration service is unavailable');
+    }
+    return this.githubAppService.listRepositoriesForTenant(tenantId, query);
+  }
+
+  @Post('github/app/install-url')
+  @Header('Cache-Control', 'no-store')
+  createGithubAppInstallUrl(@TenantId() tenantId: string) {
+    if (tenantId === SYSTEM_TENANT_ID) {
+      throw new ForbiddenException('System agent cannot install GitHub Apps');
+    }
+    if (!this.githubAppService) {
+      throw new ServiceUnavailableException('GitHub integration service is unavailable');
+    }
+    return this.githubAppService.createInstallUrl(tenantId);
+  }
+
+  @Post('github/app/callback')
+  @Header('Cache-Control', 'no-store')
+  completeGithubAppCallback(
+    @TenantId() tenantId: string,
+    @Body() body: GithubAppCallbackDto,
+  ) {
+    if (tenantId === SYSTEM_TENANT_ID) {
+      throw new ForbiddenException('System agent cannot complete GitHub App installation');
+    }
+    if (!this.githubAppService) {
+      throw new ServiceUnavailableException('GitHub integration service is unavailable');
+    }
+    return this.githubAppService.completeInstallation(
+      tenantId,
+      body.installationId,
+      body.state,
+    );
+  }
+
+  @Delete('github/app')
+  @Header('Cache-Control', 'no-store')
+  disconnectGithubApp(@TenantId() tenantId: string) {
+    if (tenantId === SYSTEM_TENANT_ID) {
+      throw new ForbiddenException('System agent cannot disconnect GitHub Apps');
+    }
+    if (!this.githubAppService) {
+      throw new ServiceUnavailableException('GitHub integration service is unavailable');
+    }
+    return this.githubAppService.disconnectInstallation(tenantId);
   }
 
   @Post('inspect-repository')

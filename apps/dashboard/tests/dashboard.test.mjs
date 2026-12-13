@@ -74,6 +74,16 @@ test('deployment form starts with a source choice and supports evidence-based Gi
   assert.match(form, /Values are stored encrypted/);
   assert.match(actions, /inspectGithubRepository/);
   assert.match(actions, /applications\/inspect-repository/);
+  assert.match(actions, /listGithubRepositories/);
+  assert.match(actions, /applications\/github\/repositories/);
+  assert.match(actions, /createGithubAppInstallUrl/);
+  assert.match(actions, /completeGithubAppInstall/);
+  const picker = fs.readFileSync(path.join(dashboardRoot, 'components', 'GithubRepoPicker.tsx'), 'utf8');
+  assert.match(picker, /Search repositories/);
+  assert.match(picker, /Install GitHub App/);
+  assert.match(picker, /Connect GitHub Account/);
+  const callbackPage = fs.readFileSync(path.join(dashboardRoot, 'app', '(console)', 'console', 'github', 'callback', 'page.tsx'), 'utf8');
+  assert.match(callbackPage, /completeGithubAppInstall/);
 });
 
 test('console makes application loading failures explicit and guides first deployment', () => {
