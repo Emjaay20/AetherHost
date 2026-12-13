@@ -94,7 +94,7 @@ export function inspectRepositoryFiles(files: RepositoryFile[]): RepositoryInspe
       : 'Repository layout looks single-project.',
     dockerfile
       ? 'A checked-in Dockerfile will remain authoritative during deployment.'
-      : 'No Dockerfile found. AetherHost can use its supported runtime profile; review the generated plan before deploying.',
+      : 'No Dockerfile found. Automatic builds are limited to supported single-package npm repositories with a root package-lock.json and start script. Other projects need a Dockerfile.',
   ];
 
   return {

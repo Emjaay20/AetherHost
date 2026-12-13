@@ -194,12 +194,12 @@ func stopAndRemoveSlot(appDir, safeName, slot string) {
 }
 
 // deployBlueGreen performs a zero-downtime blue-green deployment:
-// 1. Builds the standby slot while the active slot keeps serving live traffic.
-// 2. Boots the standby slot alongside the active slot.
-// 3. Probes readiness on the standby slot before cutting over.
-// 4. On failure, tears down ONLY the standby slot so the live site stays online.
-// 5. On success, waits briefly for Traefik to mark the new slot healthy, then
-//    gracefully drains and removes the previous slot.
+//  1. Builds the standby slot while the active slot keeps serving live traffic.
+//  2. Boots the standby slot alongside the active slot.
+//  3. Probes readiness on the standby slot before cutting over.
+//  4. On failure, tears down ONLY the standby slot so the live site stays online.
+//  5. On success, waits briefly for Traefik to mark the new slot healthy, then
+//     gracefully drains and removes the previous slot.
 func deployBlueGreen(app Application, appLog *slog.Logger, safeName, appDir, controlPlaneRoot, projectsRoot, baseDomain, controlPlaneURL string) {
 	activeSlot := detectActiveBlueGreenSlot(safeName)
 	targetSlot := nextBlueGreenSlot(activeSlot)
@@ -213,7 +213,29 @@ func deployBlueGreen(app Application, appLog *slog.Logger, safeName, appDir, con
 	}
 	healthPath := resolveTraefikHealthPath(app, appDir)
 
+	generatedDockerfile := ""
+	if app.Runtime == "github" && app.GithubRepo != "" {
+		var cleanup func()
+		var err error
+		generatedDockerfile, cleanup, err = prepareGitHubBuildFallback(appDir)
+		if err != nil {
+			sendAppLog(controlPlaneURL, app.ID, fmt.Sprintf("[%s] Cannot automatically build this repository: %v", time.Now().Format("15:04:05"), err))
+			if activeSlot != "" {
+				updateAppStatus(controlPlaneURL, app.ID, "running")
+			} else {
+				updateAppStatus(controlPlaneURL, app.ID, "failed")
+			}
+			return
+		}
+		defer cleanup()
+		if generatedDockerfile != "" {
+			sendAppLog(controlPlaneURL, app.ID, fmt.Sprintf("[%s] No Dockerfile found; using the npm runtime profile. The build runs at container startup using the app's environment settings.", time.Now().Format("15:04:05")))
+		}
+	}
 	composeContent := renderBlueGreenCompose(app, safeName, targetSlot, controlPlaneRoot, projectsRoot, baseDomain, port, healthPath)
+	if generatedDockerfile != "" {
+		composeContent = strings.Replace(composeContent, "    build: .\n", fmt.Sprintf("    build:\n      context: .\n      dockerfile: %s\n", generatedDockerfile), 1)
+	}
 	if err := os.WriteFile(targetComposeFile, []byte(composeContent), 0644); err != nil {
 		sendAppLog(controlPlaneURL, app.ID, fmt.Sprintf("[%s] Failed to write slot compose file: %v", time.Now().Format("15:04:05"), err))
 		updateAppStatus(controlPlaneURL, app.ID, "failed")
