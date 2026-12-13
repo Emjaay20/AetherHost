@@ -16,7 +16,8 @@ import {
   Server,
   X,
 } from 'lucide-react'
-import { createApplication, inspectGithubRepository, type RepositoryInspection } from '../app/actions'
+import { createApplication, inspectGithubRepository, type GithubRepositoryItem, type RepositoryInspection } from '../app/actions'
+import GithubRepoPicker from './GithubRepoPicker'
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
 
@@ -55,6 +56,7 @@ export default function CreateAppForm({ limitReached }: { limitReached: boolean 
   const [error, setError] = useState<string | null>(null)
   const [source, setSource] = useState<DeploySource>('repository')
   const [template, setTemplate] = useState<TemplateRuntime>('nodejs')
+  const [appName, setAppName] = useState('')
   const [githubRepo, setGithubRepo] = useState('')
   const [inspection, setInspection] = useState<RepositoryInspection | null>(null)
   const [inspecting, setInspecting] = useState(false)
@@ -67,21 +69,35 @@ export default function CreateAppForm({ limitReached }: { limitReached: boolean 
     if (source !== 'repository') setInspection(null)
   }, [source])
 
-  async function inspectRepository() {
-    if (!githubRepo.trim()) {
-      setError('Enter a GitHub repository URL before inspecting it.')
+  async function inspectRepository(repoUrlOverride?: string) {
+    const targetUrl = (repoUrlOverride ?? githubRepo).trim()
+    if (!targetUrl) {
+      setError('Select a GitHub repository or enter a URL before inspecting it.')
       return
     }
     setInspecting(true)
     setError(null)
     setInspection(null)
-    const result = await inspectGithubRepository(githubRepo.trim())
+    const result = await inspectGithubRepository(targetUrl)
     setInspecting(false)
     if (result.error) {
       setError(result.error)
       return
     }
     setInspection(result.data || null)
+  }
+
+  function handleSelectGithubRepo(repo: GithubRepositoryItem) {
+    setGithubRepo(repo.htmlUrl)
+    if (!appName.trim()) {
+      const sanitized = repo.name
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48)
+      if (sanitized) setAppName(sanitized)
+    }
+    void inspectRepository(repo.htmlUrl)
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -139,7 +155,7 @@ export default function CreateAppForm({ limitReached }: { limitReached: boolean 
                   <form onSubmit={handleSubmit} className="space-y-5 p-5">
                     <div className="space-y-1.5">
                       <label htmlFor="name" className="text-xs font-medium text-foreground">Application name</label>
-                      <input id="name" name="name" required placeholder="e.g. customer-portal" className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary" />
+                      <input id="name" name="name" required value={appName} onChange={(event) => setAppName(event.target.value)} placeholder="e.g. customer-portal" className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary" />
                       <p className="text-xs text-muted-foreground">This becomes your initial AetherHost address. You can connect a custom domain later.</p>
                     </div>
 
@@ -159,21 +175,22 @@ export default function CreateAppForm({ limitReached }: { limitReached: boolean 
 
                     {source === 'repository' && (
                       <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
-                        <div className="flex items-end gap-2">
-                          <div className="min-w-0 flex-1 space-y-1.5">
-                            <label htmlFor="githubRepo" className="text-xs font-medium text-foreground">GitHub repository</label>
-                            <input id="githubRepo" name="githubRepo" type="url" required value={githubRepo} onChange={(event) => { setGithubRepo(event.target.value); setInspection(null) }} placeholder="https://github.com/owner/repository" className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary" />
-                          </div>
-                          <button type="button" onClick={inspectRepository} disabled={inspecting} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60">
-                            {inspecting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <GitBranch className="h-3.5 w-3.5" />}{inspecting ? 'Inspecting' : 'Inspect'}
-                          </button>
-                        </div>
+                        <GithubRepoPicker
+                          selectedRepoUrl={githubRepo}
+                          inspecting={inspecting}
+                          onSelectRepo={handleSelectGithubRepo}
+                          onManualUrlChange={(url) => {
+                            setGithubRepo(url)
+                            setInspection(null)
+                          }}
+                          onInspectManualUrl={() => void inspectRepository()}
+                        />
                         {inspection ? (
                           <div className="rounded-md border border-emerald-500/25 bg-emerald-500/5 p-3 text-xs">
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-foreground"><span className="inline-flex items-center gap-1.5 font-semibold"><CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />{inspection.framework}</span>{inspection.packageManager && <span className="text-muted-foreground">{inspection.packageManager}</span>}<span className="text-muted-foreground">{inspection.dockerfile ? 'Dockerfile found' : 'No Dockerfile found'}</span>{inspection.monorepo && <span className="text-muted-foreground">Monorepo</span>}</div>
                             <p className="mt-2 leading-5 text-muted-foreground">{inspection.notes.join(' ')}</p>
                           </div>
-                        ) : <p className="text-xs leading-5 text-muted-foreground">Inspect before deploying to identify the framework, package manager, Dockerfile, and monorepo markers. Your source remains unchanged.</p>}
+                        ) : <p className="text-xs leading-5 text-muted-foreground">Inspect before deploying to identify the framework, package manager, Dockerfile, and monorepo markers automatically when you select a repository.</p>}
                       </div>
                     )}
 

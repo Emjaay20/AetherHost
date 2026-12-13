@@ -139,6 +139,115 @@ export async function inspectGithubRepository(githubRepo: string): Promise<{ dat
   }
 }
 
+export type GithubRepositoryItem = {
+  id: number
+  name: string
+  fullName: string
+  owner: {
+    login: string
+    avatarUrl: string
+  }
+  private: boolean
+  defaultBranch: string
+  htmlUrl: string
+  cloneUrl: string
+  description: string | null
+  language: string | null
+  pushedAt: string | null
+}
+
+export type GithubAppInstallationInfo = {
+  installationId: number
+  accountLogin: string
+  accountType: string
+  repositorySelection: string
+  manageUrl: string
+}
+
+export type GithubRepositoriesResponse = {
+  connected: boolean
+  mode: 'github_app' | 'oauth' | 'none'
+  githubAppConfigured: boolean
+  installation: GithubAppInstallationInfo | null
+  repos: GithubRepositoryItem[]
+  error?: string
+}
+
+export async function listGithubRepositories(
+  query?: string,
+): Promise<{ data?: GithubRepositoriesResponse; error?: string }> {
+  const headers = await getAuthHeaders()
+  if (!headers) return { error: 'Sign in to browse your GitHub repositories.' }
+  try {
+    const qs = query?.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''
+    const res = await fetch(`${API_URL}/v1/applications/github/repositories${qs}`, {
+      method: 'GET',
+      headers,
+      cache: 'no-store',
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) return { error: data.message || 'Could not load GitHub repositories.' }
+    return { data: data as GithubRepositoriesResponse }
+  } catch {
+    return { error: 'Network error communicating with AetherHost.' }
+  }
+}
+
+export async function createGithubAppInstallUrl(): Promise<{ url?: string; error?: string }> {
+  const headers = await getAuthHeaders({ 'Content-Type': 'application/json' })
+  if (!headers) return { error: 'Sign in to install the AetherHost GitHub App.' }
+  try {
+    const res = await fetch(`${API_URL}/v1/applications/github/app/install-url`, {
+      method: 'POST',
+      headers,
+      cache: 'no-store',
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) return { error: data.message || 'Could not start GitHub App installation.' }
+    return { url: data.url as string }
+  } catch {
+    return { error: 'Network error communicating with AetherHost.' }
+  }
+}
+
+export async function completeGithubAppInstall(
+  installationId: string,
+  state: string,
+): Promise<{ data?: GithubAppInstallationInfo; error?: string }> {
+  const headers = await getAuthHeaders({ 'Content-Type': 'application/json' })
+  if (!headers) return { error: 'Sign in to finish connecting the GitHub App.' }
+  try {
+    const res = await fetch(`${API_URL}/v1/applications/github/app/callback`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ installationId, state }),
+      cache: 'no-store',
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) return { error: data.message || 'Could not verify GitHub App installation.' }
+    return { data: data as GithubAppInstallationInfo }
+  } catch {
+    return { error: 'Network error communicating with AetherHost.' }
+  }
+}
+
+export async function disconnectGithubApp(): Promise<{ disconnected?: boolean; error?: string }> {
+  const headers = await getAuthHeaders()
+  if (!headers) return { error: 'Sign in to disconnect the GitHub App.' }
+  try {
+    const res = await fetch(`${API_URL}/v1/applications/github/app`, {
+      method: 'DELETE',
+      headers,
+      cache: 'no-store',
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) return { error: data.message || 'Could not disconnect GitHub App.' }
+    return { disconnected: true }
+  } catch {
+    return { error: 'Network error communicating with AetherHost.' }
+  }
+}
+
 export type ExternalFrontend = {
   applicationId: string
   artifactPath: string

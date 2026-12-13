@@ -294,3 +294,122 @@ export async function fetchGithubRepositoryFiles(
     return [];
   }
 }
+
+export interface GithubRepositoryItem {
+  id: number;
+  name: string;
+  fullName: string;
+  owner: {
+    login: string;
+    avatarUrl: string;
+  };
+  private: boolean;
+  defaultBranch: string;
+  htmlUrl: string;
+  cloneUrl: string;
+  description: string | null;
+  language: string | null;
+  pushedAt: string | null;
+}
+
+interface RawGithubRepository {
+  id?: number;
+  name?: string;
+  full_name?: string;
+  owner?: { login?: string; avatar_url?: string };
+  private?: boolean;
+  default_branch?: string;
+  html_url?: string;
+  clone_url?: string;
+  description?: string | null;
+  language?: string | null;
+  pushed_at?: string | null;
+}
+
+export function normalizeGithubRepository(raw: RawGithubRepository): GithubRepositoryItem | null {
+  if (!raw?.id || !raw?.name || !raw?.full_name || !raw?.html_url) {
+    return null;
+  }
+  return {
+    id: raw.id,
+    name: raw.name,
+    fullName: raw.full_name,
+    owner: {
+      login: raw.owner?.login || raw.full_name.split('/')[0] || '',
+      avatarUrl: raw.owner?.avatar_url || '',
+    },
+    private: Boolean(raw.private),
+    defaultBranch: raw.default_branch || 'main',
+    htmlUrl: raw.html_url,
+    cloneUrl: raw.clone_url || `${raw.html_url}.git`,
+    description: raw.description ?? null,
+    language: raw.language ?? null,
+    pushedAt: raw.pushed_at ?? null,
+  };
+}
+
+export function filterGithubRepositories(
+  repos: GithubRepositoryItem[],
+  query?: string,
+): GithubRepositoryItem[] {
+  const q = query?.trim().toLowerCase();
+  if (!q) return repos;
+  return repos.filter(
+    (repo) =>
+      repo.fullName.toLowerCase().includes(q) ||
+      repo.name.toLowerCase().includes(q) ||
+      (repo.description?.toLowerCase().includes(q) ?? false) ||
+      (repo.language?.toLowerCase().includes(q) ?? false),
+  );
+}
+
+export async function listGithubOAuthRepositories(
+  token: string,
+  query?: string,
+): Promise<{ repos: GithubRepositoryItem[]; error?: string }> {
+  try {
+    const res = await fetch(
+      'https://api.github.com/user/repos?sort=pushed&direction=desc&per_page=100&affiliation=owner,collaborator,organization_member',
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'AetherHost-API',
+        },
+        signal: AbortSignal.timeout(12_000),
+      },
+    );
+
+    if (res.status === 401 || res.status === 403) {
+      return {
+        repos: [],
+        error: 'GitHub OAuth token lacks repository permissions or has expired. Reconnect GitHub to refresh access.',
+      };
+    }
+    if (!res.ok) {
+      return {
+        repos: [],
+        error: `GitHub API returned HTTP ${res.status} while listing repositories.`,
+      };
+    }
+
+    const rawList = (await res.json()) as RawGithubRepository[];
+    if (!Array.isArray(rawList)) {
+      return { repos: [] };
+    }
+
+    const repos = rawList
+      .map(normalizeGithubRepository)
+      .filter((item): item is GithubRepositoryItem => item !== null);
+
+    return { repos: filterGithubRepositories(repos, query) };
+  } catch (err) {
+    logger.warn(
+      `Failed to list OAuth repositories: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return {
+      repos: [],
+      error: 'Could not reach GitHub to load your repositories.',
+    };
+  }
+}

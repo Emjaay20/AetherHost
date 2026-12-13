@@ -26,6 +26,7 @@ import { resolve4 } from 'node:dns/promises';
 import { redactSensitiveLogContent } from './log-redaction';
 import { SecretVaultService } from '../common/crypto/secret-vault.service';
 import { PreflightSecurityService } from '../security/threat-detection/preflight-security.service';
+import { GithubAppService } from './github-app.service';
 
 export type ApplicationWithToken = Application & { githubToken: string | null };
 
@@ -38,7 +39,16 @@ export class ApplicationsService {
     private readonly prisma: PrismaService,
     private readonly secretVault: SecretVaultService = new SecretVaultService(),
     @Optional() private readonly securityService?: PreflightSecurityService,
+    @Optional() private readonly githubAppService?: GithubAppService,
   ) {}
+
+  private async resolveGithubToken(tenantId: string): Promise<string | null> {
+    if (this.githubAppService) {
+      const resolved = await this.githubAppService.resolveTokenForTenant(tenantId);
+      return resolved.token;
+    }
+    return getGithubToken(tenantId);
+  }
 
   async create(
     tenantId: string,
@@ -253,7 +263,7 @@ export class ApplicationsService {
   }
 
   async inspectRepository(tenantId: string, githubRepo: string) {
-    const token = await getGithubToken(tenantId);
+    const token = await this.resolveGithubToken(tenantId);
     const files = await fetchGithubRepositoryFiles(githubRepo, token);
     if (files.length === 0) {
       throw new BadRequestException(
@@ -292,10 +302,10 @@ export class ApplicationsService {
       tenantId === SYSTEM_TENANT_ID &&
       (status === 'pending' || status === 'provisioning')
     ) {
-      // Provide Github tokens to the agent
+      // Provide Github tokens to the agent (prefers short-lived GitHub App token, falls back to Clerk OAuth)
       const appsWithTokens = await Promise.all(
         apps.map(async (app) => {
-          const token = await getGithubToken(app.tenantId);
+          const token = await this.resolveGithubToken(app.tenantId);
           // The agent writes envVars straight into the workload's .env file,
           // so it must receive plaintext here, never the encrypted envelope.
           return {
