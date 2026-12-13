@@ -306,7 +306,7 @@ services:
   # =========================================================================
   # 6. Frontend: Next.js Dashboard Console
   # =========================================================================
-  dashboard:
+  dashboard: &dashboard
     image: ${AETHER_DASHBOARD_IMAGE:?Load verified release image references}
     container_name: aetherhost-dashboard
     restart: unless-stopped
@@ -351,6 +351,26 @@ services:
     networks:
       - control-plane-net
       - aetherhost-net
+
+  dashboard-bridge:
+    <<: *dashboard
+    profiles: ["rollout"]
+    container_name: aetherhost-dashboard-bridge
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/ && wget -q --spider http://127.0.0.1:3000/docs"]
+      interval: 3s
+      timeout: 5s
+      retries: 5
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=aetherhost-net"
+      - "traefik.http.routers.dashboard-bridge.rule=(Host(`console.aetherhost.app`) || Host(`aetherhost.app`) || Host(`console.aetherhost.com.ng`) || Host(`aetherhost.com.ng`)) && !Header(`X-Aether-Probe`, `primary`)"
+      - "traefik.http.routers.dashboard-bridge.entrypoints=websecure"
+      - "traefik.http.routers.dashboard-bridge.tls.certresolver=letsencrypt"
+      - "traefik.http.services.dashboard-bridge.loadbalancer.server.port=3000"
+      - "traefik.http.routers.dashboard-bridge.priority=500"
+      - "traefik.http.routers.dashboard-bridge.middlewares=bridge-marker"
+      - "traefik.http.middlewares.bridge-marker.headers.customresponseheaders.X-Aether-Bridge=active"
 
   # =========================================================================
   # 7. Node Agent: Orchestration & Docker Runtime Agent

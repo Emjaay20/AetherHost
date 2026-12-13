@@ -154,3 +154,13 @@ Durations below are measured medians across three distinct cohorts:
 2. **Reliable Merge Gating with Path Filtering**: Unchanged language checks on pull requests execute a fast pass-through step (`Skip check when unchanged`) rather than omitting the job, ensuring required GitHub branch protection checks always report a status. Jobs that reference composite/container actions (`rust-crates`, `terraform-checkov`) still incur GitHub Actions runner action-preparation time (median **16.0s** and **10.0s** respectively) even when all build steps are skipped.
 3. **Supply Chain Security Gate**: Integrated `cargo-deny` in CI verifying license compliance, banning untrusted dependencies, and checking RUSTSEC vulnerability advisories.
 
+
+## Dashboard releases
+
+Use deploy/deploy-production.sh under the normal approval process. A direct Compose recreation of dashboard bypasses continuity checks. Reserve one extra dashboard slot (1 GiB limit). The host needs curl and trusted TLS for both .app names on loopback port 443. Edge and discovery proxy upgrades require separate maintenance. API and agent remain single instances.
+
+For the first rollout, the root entry point starts from the previous checkout. Before triggering the approved release, fast-forward the clean control checkout to the approved main SHA under the production lock, verify the SHA and release script, then release the lock and run the normal signed deployment. Otherwise the previous script can still run once.
+
+Monitor / and /docs on both .app hosts and /console with a signed-in browser during the rollout. Check for 404s and missing static assets. The temporary dashboard returns X-Aether-Bridge: active. If rollout fails, do not prune or remove that container. Check both dashboard logs, API readiness, TLS and Traefik. Verify the primary via curl --resolve aetherhost.app:443:127.0.0.1 -H 'X-Aether-Probe: primary' https://aetherhost.app/docs and repeat for console.aetherhost.app. If needed restore the last verified dashboard using /etc/aetherhost/release.env and Compose up -d --no-deps --no-build dashboard while the bridge remains live. Retry the approved release once the primary is healthy.
+
+Run bash deploy/test-roll-dashboard.sh for offline flow tests.
