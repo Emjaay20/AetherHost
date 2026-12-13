@@ -37,8 +37,9 @@ docker compose -p aetherhost -f docker-compose.prod.yml run --rm --no-deps --ent
 # will use at startup before replacing the healthy service.
 docker compose -p aetherhost -f docker-compose.prod.yml run --rm --no-deps --entrypoint sh api \
   -c 'cd apps/api && ./node_modules/.bin/prisma migrate deploy && node -e "require(\"@prisma/client\")"'
-# Compose reads production secrets from the host .env. New key configuration is mandatory.
-docker compose -p aetherhost -f docker-compose.prod.yml up -d --no-build --remove-orphans api dashboard agent traefik docker-socket-proxy-readonly
+# Compose reads production secrets from the host .env. Keep the old web/API
+# routes serving while verified, healthy standbys bridge each replacement.
+bash deploy/rollout-control-plane.sh
 bash deploy/install-operations-timers.sh
 bash deploy/install-security-timers.sh
 healthy=false

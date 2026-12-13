@@ -1,0 +1,25 @@
+# Temporary release candidates. Identical Traefik labels allow healthy
+# candidates to share the existing routes while the primary is replaced.
+services:
+  api-standby:
+    extends:
+      file: docker-compose.prod.yml
+      service: api
+    container_name: aetherhost-api-standby
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/v1/ready || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  dashboard-standby:
+    extends:
+      file: docker-compose.prod.yml
+      service: dashboard
+    container_name: aetherhost-dashboard-standby
+    environment:
+      API_URL: http://api-standby:3000
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/docs || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
