@@ -1,4 +1,0 @@
-services:
-  dashboard:
-    environment:
-      API_URL: http://api-standby:3000

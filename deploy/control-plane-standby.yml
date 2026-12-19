@@ -6,20 +6,36 @@ services:
       file: docker-compose.prod.yml
       service: api
     container_name: aetherhost-api-standby
+    labels: !override
+      - "traefik.enable=true"
+      - "traefik.docker.network=aetherhost-net"
+      - "traefik.http.routers.aetherhost-api-standby.rule=Host(`api.aetherhost.app`) || Host(`api.aetherhost.com.ng`)"
+      - "traefik.http.routers.aetherhost-api-standby.entrypoints=websecure"
+      - "traefik.http.routers.aetherhost-api-standby.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.aetherhost-api-standby.priority=10000"
+      - "traefik.http.services.aetherhost-api-standby.loadbalancer.server.port=3000"
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/v1/ready || exit 1"]
-      interval: 5s
+      test: ["CMD-SHELL", "test ! -e /tmp/aether-rollout-drain && wget -q --spider http://127.0.0.1:3000/v1/ready || exit 1"]
+      interval: 1s
       timeout: 5s
-      retries: 12
+      retries: 1
   dashboard-standby:
     extends:
       file: docker-compose.prod.yml
       service: dashboard
     container_name: aetherhost-dashboard-standby
+    labels: !override
+      - "traefik.enable=true"
+      - "traefik.docker.network=aetherhost-net"
+      - "traefik.http.routers.aetherhost-dashboard-standby.rule=Host(`console.aetherhost.app`) || Host(`aetherhost.app`) || Host(`console.aetherhost.com.ng`) || Host(`aetherhost.com.ng`)"
+      - "traefik.http.routers.aetherhost-dashboard-standby.entrypoints=websecure"
+      - "traefik.http.routers.aetherhost-dashboard-standby.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.aetherhost-dashboard-standby.priority=10000"
+      - "traefik.http.services.aetherhost-dashboard-standby.loadbalancer.server.port=3000"
     environment:
       API_URL: http://api-standby:3000
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/docs || exit 1"]
-      interval: 5s
+      test: ["CMD-SHELL", "test ! -e /tmp/aether-rollout-drain && wget -q --spider http://127.0.0.1:3000/docs || exit 1"]
+      interval: 1s
       timeout: 5s
-      retries: 12
+      retries: 1

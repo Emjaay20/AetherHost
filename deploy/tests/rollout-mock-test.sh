@@ -6,11 +6,14 @@ trap 'rm -rf "$tmp"' EXIT
 export ROLLOUT_TEST_LOG="$tmp/calls" ROLLOUT_FAIL=''
 docker() {
   printf '%s\n' "$*" >> "$ROLLOUT_TEST_LOG"
+  if [[ "$1" == inspect && "${2:-}" == -f ]]; then echo unhealthy; return 0; fi
   if [[ "$1" == inspect ]]; then return 1; fi
   if [[ -n "$ROLLOUT_FAIL" && "$*" == *"$ROLLOUT_FAIL" ]]; then return 1; fi
   return 0
 }
 export -f docker
+sleep() { :; }
+export -f sleep
 cd "$root"
 bash deploy/rollout-control-plane.sh >/dev/null
 node - "$ROLLOUT_TEST_LOG" <<'NODE'
@@ -20,9 +23,11 @@ const find = (s) => calls.findIndex(x => x.endsWith(s));
 const order = [
   'up -d --no-deps --no-build --wait --wait-timeout 180 api-standby',
   'up -d --no-deps --no-build --wait --wait-timeout 180 dashboard-standby',
-  '-f deploy/control-plane-dashboard-standby-api.yml up -d --no-deps --no-build --wait --wait-timeout 180 dashboard',
   'up -d --no-deps --no-build --wait --wait-timeout 180 api',
+  'up -d --no-deps --no-build --wait --wait-timeout 180 dashboard',
+  'exec aetherhost-dashboard-standby touch /tmp/aether-rollout-drain',
   'stop -t 15 dashboard-standby',
+  'exec aetherhost-api-standby touch /tmp/aether-rollout-drain',
   'stop -t 15 api-standby',
 ];
 let previous = -1;

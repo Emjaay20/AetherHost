@@ -52,6 +52,17 @@ services:
     volumes: ['./server.js:/fixture/server.js:ro']
     environment: { ROLE: agent, ROLLOUT_VERSION: '${ROLLOUT_VERSION:-old}' }
     networks: [testnet]
+  customer:
+    image: node:22-alpine
+    command: [node, /fixture/server.js]
+    volumes: ['./server.js:/fixture/server.js:ro']
+    environment: { ROLE: customer }
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=rollout-test-net
+      - 'traefik.http.routers.customer.rule=Host(`customer.test`)'
+      - traefik.http.services.customer.loadbalancer.server.port=3000
+    networks: [testnet]
 networks:
   testnet:
     name: rollout-test-net

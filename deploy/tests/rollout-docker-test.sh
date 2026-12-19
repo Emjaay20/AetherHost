@@ -20,18 +20,20 @@ cleanup() {
 trap cleanup EXIT
 cp "$root/deploy/tests/fixture/"* "$tmp/"
 mkdir "$tmp/deploy"
-cp "$root/deploy/control-plane-standby.yml" "$root/deploy/control-plane-dashboard-standby-api.yml" "$root/deploy/rollout-control-plane.sh" "$tmp/deploy/"
+cp "$root/deploy/tests/fixture/standby-fixture.yml" "$tmp/deploy/control-plane-standby.yml"
+cp "$root/deploy/rollout-control-plane.sh" "$tmp/deploy/"
 cd "$tmp"
 export ROLLOUT_VERSION=old
 started=true
 docker compose -p aetherhost -f docker-compose.prod.yml up -d --wait --wait-timeout 120
 port="$(docker compose -p aetherhost -f docker-compose.prod.yml port traefik 80 | awk -F: '{print $NF}')"
 for attempt in {1..60}; do
-  if curl -fsS -H 'Host: dashboard.test' "http://127.0.0.1:$port/" >/dev/null && curl -fsS -H 'Host: api.test' "http://127.0.0.1:$port/v1/ready" >/dev/null; then break; fi
+  if curl -fsS -H 'Host: dashboard.test' "http://127.0.0.1:$port/" >/dev/null && curl -fsS -H 'Host: api.test' "http://127.0.0.1:$port/v1/ready" >/dev/null && curl -fsS -H 'Host: customer.test' "http://127.0.0.1:$port/" >/dev/null; then break; fi
   sleep 1
 done
 curl -fsS -H 'Host: dashboard.test' "http://127.0.0.1:$port/" >/dev/null
 curl -fsS -H 'Host: api.test' "http://127.0.0.1:$port/v1/ready" >/dev/null
+curl -fsS -H 'Host: customer.test' "http://127.0.0.1:$port/" >/dev/null
 : > "$tmp/errors"
 (
   while true; do
@@ -39,6 +41,8 @@ curl -fsS -H 'Host: api.test' "http://127.0.0.1:$port/v1/ready" >/dev/null
     if [[ "$status" != 200 ]]; then printf '%s dashboard HTTP %s\n' "$(date -u +%FT%TZ)" "$status" >> "$tmp/errors"; fi
     status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 3 -H 'Host: api.test' "http://127.0.0.1:$port/v1/ready" 2>/dev/null || true)"
     if [[ "$status" != 200 ]]; then printf '%s API HTTP %s\n' "$(date -u +%FT%TZ)" "$status" >> "$tmp/errors"; fi
+    status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 3 -H 'Host: customer.test' "http://127.0.0.1:$port/" 2>/dev/null || true)"
+    if [[ "$status" != 200 ]]; then printf '%s customer HTTP %s\n' "$(date -u +%FT%TZ)" "$status" >> "$tmp/errors"; fi
     sleep 0.2
   done
 ) &
