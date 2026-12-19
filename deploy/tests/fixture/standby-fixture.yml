@@ -13,6 +13,7 @@ services:
     healthcheck:
       test: ['CMD-SHELL', 'test ! -e /tmp/aether-rollout-drain && wget -q --spider http://127.0.0.1:3000/v1/ready || exit 1']
       interval: 1s
+      start_period: 10s
       timeout: 5s
       retries: 1
   dashboard-standby:
@@ -31,5 +32,6 @@ services:
     healthcheck:
       test: ['CMD-SHELL', 'test ! -e /tmp/aether-rollout-drain && wget -q --spider http://127.0.0.1:3000/docs || exit 1']
       interval: 1s
+      start_period: 10s
       timeout: 5s
       retries: 1
