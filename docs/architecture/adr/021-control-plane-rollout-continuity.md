@@ -15,6 +15,12 @@ the expected standby routing marker, or without it when returning to the
 primary. If the primary route cannot be verified, the standby is re-enabled
 and left for operator recovery. Traefik and its read-only
 Docker proxy are not restarted during this application rollout.
+The standby API runs in traffic-only mode: scheduled Nest jobs and the billing
+queue processor are not registered, avoiding duplicate polling and background
+work while the primary is active. The standby can still enqueue webhooks for
+the primary processor. This protection covers the application's current
+scheduled jobs and billing processor; new background workers must be designed
+and tested to respect the same role before release.
 Before migrations or replacement, the rollout compares the running edge
 services' Compose configuration hashes with the requested configuration. If
 they differ, it refuses the normal rollout rather than silently skipping edge

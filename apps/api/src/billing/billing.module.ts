@@ -4,6 +4,7 @@ import { BillingController } from './billing.controller';
 import { BillingService } from './billing.service';
 import { EntitlementsModule } from '../entitlements/entitlements.module';
 import { WebhookProcessor } from './webhook.processor';
+import { isTrafficOnlyReplica } from '../runtime-role';
 
 @Module({
   imports: [
@@ -13,7 +14,9 @@ import { WebhookProcessor } from './webhook.processor';
     }),
   ],
   controllers: [BillingController],
-  providers: [BillingService, WebhookProcessor],
+  // The standby can still enqueue incoming webhooks; the primary consumes
+  // them. Never start an additional processor just to bridge HTTP traffic.
+  providers: [BillingService, ...(isTrafficOnlyReplica() ? [] : [WebhookProcessor])],
   exports: [BillingService, BullModule],
 })
 export class BillingModule {}

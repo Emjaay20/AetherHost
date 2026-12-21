@@ -6,6 +6,8 @@ services:
       file: docker-compose.prod.yml
       service: api
     container_name: aetherhost-api-standby
+    environment:
+      AETHERHOST_TRAFFIC_ONLY: 'true'
     labels: !override
       - "traefik.enable=true"
       - "traefik.docker.network=aetherhost-net"
