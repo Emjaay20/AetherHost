@@ -33,6 +33,26 @@ func runtimeSpec(runtime string) (string, string) {
 	}
 }
 
+// runtimeSpecForApplication keeps the legacy default for existing tenants.
+// Newer Node versions are explicitly opted into and never interpolated into
+// Compose from arbitrary tenant input.
+func runtimeSpecForApplication(app Application) (string, string, error) {
+	image, command := runtimeSpec(app.Runtime)
+	if app.Runtime != "nodejs" {
+		return image, command, nil
+	}
+	switch strings.TrimSpace(app.EnvVars["AETHER_NODE_VERSION"]) {
+	case "":
+		return image, command, nil
+	case "22":
+		return "node:22-alpine", command, nil
+	case "24":
+		return "node:24-alpine", command, nil
+	default:
+		return "", "", fmt.Errorf("AETHER_NODE_VERSION must be 22 or 24; leave it unset to retain the existing runtime")
+	}
+}
+
 func isWorkload(app Application) bool {
 	return app.Runtime == "wordpress" || strings.TrimSpace(app.DockerImage) != ""
 }

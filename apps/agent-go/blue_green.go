@@ -152,7 +152,7 @@ networks:
 %s`, dataMount, routerName, hostRule, tlsLabels, routerName, port, hcLabels, dataVolume)
 	}
 
-	img, startCmd := runtimeSpec(app.Runtime)
+	img, startCmd, _ := runtimeSpecForApplication(app)
 	return fmt.Sprintf(`
 services:
   app:
