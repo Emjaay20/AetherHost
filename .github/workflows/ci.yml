@@ -391,9 +391,21 @@ jobs:
           kubectl wait --for=condition=Ready cpol/verify-image-signature cpol/aether-workload-security --timeout=120s
           bash scripts/security/test-kyverno-admission.sh
 
+  control-plane-rollout:
+    name: Control plane continuity test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Verify rollout ordering and failure behavior
+        run: bash deploy/tests/rollout-mock-test.sh
+      - name: Exercise HTTP continuity through Traefik
+        env:
+          AETHER_ISOLATED_ROLLOUT_TEST: '1'
+        run: bash deploy/tests/rollout-docker-test.sh
+
   publish:
     name: Publish approved release
-    needs: [typescript, go-agent, rust-crates, security, terraform-checkov, kubernetes-ci]
+    needs: [typescript, go-agent, rust-crates, security, terraform-checkov, kubernetes-ci, control-plane-rollout]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     permissions:
       contents: read

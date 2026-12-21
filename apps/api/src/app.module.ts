@@ -29,6 +29,7 @@ import { BandwidthService } from './bandwidth.service';
 import { CacheModule } from '@nestjs/cache-manager';
 import { redisStore } from 'cache-manager-redis-store';
 import { BullModule } from '@nestjs/bullmq';
+import { scheduleOptions } from './runtime-role';
 
 function getRedisConfig() {
   if (process.env.REDIS_URL) {
@@ -60,7 +61,7 @@ const redisConfig = getRedisConfig();
     PrometheusModule.register({
       path: '/v1/metrics',
     }),
-    ScheduleModule.forRoot(),
+    ScheduleModule.forRoot(scheduleOptions()),
     CacheModule.register({
       isGlobal: true,
       store: redisStore,
