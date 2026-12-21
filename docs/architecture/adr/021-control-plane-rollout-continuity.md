@@ -10,7 +10,10 @@ and dashboard containers behind separate higher-priority routers before
 replacing either primary. The standby dashboard uses the standby API while the
 primary API is replaced. Once the primaries are healthy, standby healthchecks
 are deliberately failed to allow routing to return to the primaries before the
-standbys stop. Traefik and its read-only
+standbys stop. Each cutover is gated by two consecutive origin requests with
+the expected standby routing marker, or without it when returning to the
+primary. If the primary route cannot be verified, the standby is re-enabled
+and left for operator recovery. Traefik and its read-only
 Docker proxy are not restarted during this application rollout.
 
 On failure, temporary standbys are deliberately left in place. A subsequent
@@ -31,4 +34,7 @@ checks ordering and preservation of standbys. Neither test alone proves zero
 production downtime. Before enabling on the VPS, test the initial transition,
 real Docker-provider health behavior, rollback and frontend asset compatibility
 in an isolated replica, and plan a recovery window. In particular, changing
-the deployment entrypoint can affect the release that installs the change.
+the deployment entrypoint can affect the release that installs the change: the
+already-running old entrypoint may perform the original in-place replacement.
+The first production rollout must not rely on merging this change alone. Test
+and approve a controlled bootstrap and recovery procedure before merging.

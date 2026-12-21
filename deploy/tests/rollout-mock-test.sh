@@ -3,7 +3,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-export ROLLOUT_TEST_LOG="$tmp/calls" ROLLOUT_FAIL=''
+export ROLLOUT_TEST_LOG="$tmp/calls" ROLLOUT_FAIL='' ROLLOUT_ROUTE_FAIL=''
 docker() {
   printf '%s\n' "$*" >> "$ROLLOUT_TEST_LOG"
   if [[ "$1" == exec && "${3:-}" == touch ]]; then touch "${ROLLOUT_TEST_LOG}.${2}"; fi
@@ -17,7 +17,9 @@ curl() {
   local role=dashboard
   [[ "$*" == *api.aetherhost.app* || "$*" == *api.test* ]] && role=api
   printf 'HTTP/1.1 200 OK\r\n'
-  if [[ ! -f "${ROLLOUT_TEST_LOG}.aetherhost-${role}-standby" ]]; then printf 'X-AetherHost-Rollout: %s-standby\r\n' "$role"; fi
+  if [[ ! -f "${ROLLOUT_TEST_LOG}.aetherhost-${role}-standby" && "$ROLLOUT_ROUTE_FAIL" != "$role-standby" ]] || [[ -f "${ROLLOUT_TEST_LOG}.aetherhost-${role}-standby" && "$ROLLOUT_ROUTE_FAIL" == "$role-primary" ]]; then
+    printf 'X-AetherHost-Rollout: %s-standby\r\n' "$role"
+  fi
   printf '\r\n200'
 }
 export -f curl
@@ -51,6 +53,19 @@ for failure in 'up -d --no-deps --no-build --wait --wait-timeout 180 api-standby
   if ! grep -Fq "$failure" "$ROLLOUT_TEST_LOG"; then echo "Did not reach expected failure: $failure" >&2; exit 1; fi
   if grep -Eq '(^| )stop -t 15 (dashboard-standby|api-standby)|(^| )rm -f dashboard-standby api-standby' "$ROLLOUT_TEST_LOG"; then
     echo 'A failed rollout removed standbys' >&2; exit 1
+  fi
+done
+export ROLLOUT_FAIL=''
+for failure in api-standby dashboard-primary; do
+  : > "$ROLLOUT_TEST_LOG"
+  rm -f "${ROLLOUT_TEST_LOG}.aetherhost-dashboard-standby" "${ROLLOUT_TEST_LOG}.aetherhost-api-standby"
+  export ROLLOUT_ROUTE_FAIL="$failure"
+  if bash deploy/rollout-control-plane.sh >/dev/null 2>&1; then echo "Expected route failure: $failure" >&2; exit 1; fi
+  if [[ "$failure" == api-standby ]] && grep -Eq 'up -d --no-deps --no-build --wait --wait-timeout 180 api$' "$ROLLOUT_TEST_LOG"; then
+    echo 'Primary API was replaced without verified standby routing' >&2; exit 1
+  fi
+  if [[ "$failure" == dashboard-primary ]] && ! grep -Fq 'exec aetherhost-dashboard-standby rm -f /tmp/aether-rollout-drain' "$ROLLOUT_TEST_LOG"; then
+    echo 'Unverified primary did not cause standby restoration' >&2; exit 1
   fi
 done
 echo 'PASS rollout order and failure preservation'
