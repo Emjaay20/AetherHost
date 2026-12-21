@@ -52,8 +52,13 @@ export function assertWorkloadSpec(input: WorkloadInput): void {
   // A GitHub/source deployment uses the repository's own Dockerfile and compose
   // configuration. It still needs protected runtime environment variables, but
   // it must not be forced into the separate pre-built-image workload contract.
+  // A Node.js source deployment can supply routing and readiness settings
+  // without opting into the separate image-backed sidecar contract. The
+  // agent's blue/green Node path already consumes both values.
+  const sourceNodeRouting = input.runtime === 'nodejs' && !image;
   const needsImage = input.runtime !== 'github' && Boolean(
-    worker || input.withPostgres || input.withMariaDb || input.withRedis || input.port || input.healthPath,
+    worker || input.withPostgres || input.withMariaDb || input.withRedis ||
+    (!sourceNodeRouting && (input.port != null || input.healthPath)),
   );
   if (needsImage && !image) {
     throw new BadRequestException(

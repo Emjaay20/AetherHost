@@ -55,6 +55,62 @@ describe('ApplicationsService', () => {
     );
   });
 
+  it('allows saving and redeploying a Node source app with health settings', async () => {
+    prisma.application.findUnique.mockResolvedValue({
+      id: 'app-1', tenantId: 'tenant-a', runtime: 'nodejs', dockerImage: null,
+      port: 3000, healthPath: '/api/health', withPostgres: false,
+      withMariaDb: false, withRedis: false, workerCommand: null,
+    });
+    const redeploy = jest.spyOn(service, 'redeploy').mockImplementation(async () => {
+      expect(prisma.application.update).not.toHaveBeenCalled();
+      return { id: 'app-1', status: 'pending' } as any;
+    });
+    const env = { DATABASE_URL: 'postgresql://example.invalid/demo' };
+    await expect(service.updateEnvVars('app-1', 'tenant-a', env, true)).resolves.toMatchObject({ status: 'pending' });
+    expect(redeploy).toHaveBeenCalledWith('app-1', 'tenant-a', env);
+    expect(JSON.stringify(prisma.auditLog.create.mock.calls)).not.toContain(env.DATABASE_URL);
+  });
+
+  it('does not save environment variables when redeploy preflight fails', async () => {
+    prisma.application.findUnique.mockResolvedValue({ id: 'app-1', tenantId: 'tenant-a', runtime: 'nodejs', port: 3000, healthPath: '/health' });
+    jest.spyOn(service, 'redeploy').mockRejectedValue(new ForbiddenException('preflight rejected'));
+    await expect(service.updateEnvVars('app-1', 'tenant-a', { KEY: 'value' }, true)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.application.update).not.toHaveBeenCalled();
+    expect(prisma.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('saves encrypted environment and queues redeploy for a Node source app', async () => {
+    const app = {
+      id: 'app-1', tenantId: 'tenant-a', name: 'source-app', runtime: 'nodejs',
+      dockerImage: null, githubRepo: null, aiFiles: [{ path: 'index.js', content: 'existing source' }],
+      port: 3000, healthPath: '/api/health', workerCommand: null,
+      withPostgres: false, withMariaDb: false, withRedis: false,
+    };
+    prisma.application.findUnique.mockResolvedValue(app);
+    prisma.tenant.findUnique.mockResolvedValue({ subscriptionStatus: 'active' });
+    prisma.application.update.mockResolvedValue({ ...app, status: 'pending' });
+    const env = { DATABASE_URL: 'postgresql://example.invalid/demo' };
+    await expect(service.updateEnvVars('app-1', 'tenant-a', env, true)).resolves.toMatchObject({ status: 'pending' });
+    expect(prisma.application.update).toHaveBeenCalledTimes(1);
+    const update = prisma.application.update.mock.calls[0][0].data;
+    expect(update.status).toBe('pending');
+    expect(JSON.stringify(update.envVars)).not.toContain(env.DATABASE_URL);
+    expect(JSON.stringify(prisma.auditLog.create.mock.calls)).not.toContain(env.DATABASE_URL);
+  });
+
+  it('does not persist env vars for a suspended tenant requesting redeploy', async () => {
+    prisma.application.findUnique.mockResolvedValue({ id: 'app-1', tenantId: 'tenant-a', runtime: 'nodejs', port: 3000, healthPath: '/health' });
+    prisma.tenant.findUnique.mockResolvedValue({ subscriptionStatus: 'suspended' });
+    await expect(service.updateEnvVars('app-1', 'tenant-a', { KEY: 'value' }, true)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.application.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects reserved environment overrides on an image workload even when not redeploying', async () => {
+    prisma.application.findUnique.mockResolvedValue({ id: 'app-1', tenantId: 'tenant-a', runtime: 'nodejs', dockerImage: 'ghcr.io/acme/app:1', withPostgres: true });
+    await expect(service.updateEnvVars('app-1', 'tenant-a', { DATABASE_URL: 'postgresql://example.invalid/demo' }, false)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.application.update).not.toHaveBeenCalled();
+  });
+
   it('rejects invalid custom domains before provisioning', async () => {
     await expect(
       service.create(

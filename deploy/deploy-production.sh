@@ -31,14 +31,18 @@ AETHER_AGENT_IMAGE="$(bash deploy/verify-image.sh ghcr.io/emjaay20/aetherhost-ag
 # Validate dedicated vault configuration before replacing a healthy running API.
 # This isolated entry point loads no application modules and makes no DB calls.
 docker compose -p aetherhost -f docker-compose.prod.yml config --quiet
+# Refuse a normal application rollout before migrations if edge services have
+# unhandled config changes or a previous failed rollout left standbys behind.
+bash deploy/rollout-control-plane.sh --preflight
 docker compose -p aetherhost -f docker-compose.prod.yml run --rm --no-deps --entrypoint node api \
   -e 'new (require("/app/apps/api/dist/common/crypto/secret-vault.service.js").SecretVaultService)()'
 # Exercise the same migration command and generated Prisma client that the API
 # will use at startup before replacing the healthy service.
 docker compose -p aetherhost -f docker-compose.prod.yml run --rm --no-deps --entrypoint sh api \
   -c 'cd apps/api && ./node_modules/.bin/prisma migrate deploy && node -e "require(\"@prisma/client\")"'
-# Compose reads production secrets from the host .env. New key configuration is mandatory.
-docker compose -p aetherhost -f docker-compose.prod.yml up -d --no-build --remove-orphans api dashboard agent traefik docker-socket-proxy-readonly
+# Compose reads production secrets from the host .env. Keep the old web/API
+# routes serving while verified, healthy standbys bridge each replacement.
+bash deploy/rollout-control-plane.sh
 bash deploy/install-operations-timers.sh
 bash deploy/install-security-timers.sh
 healthy=false
