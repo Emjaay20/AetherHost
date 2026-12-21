@@ -4,7 +4,7 @@
 set -euo pipefail
 [[ "${CI:-}" == true && "${AETHER_ISOLATED_ROLLOUT_TEST:-}" == 1 ]] || { echo 'Requires an explicitly isolated CI Docker daemon' >&2; exit 2; }
 if [[ -n "$(docker ps -aq --filter label=com.docker.compose.project=aetherhost)" ]]; then echo 'Compose project already exists; refusing test' >&2; exit 1; fi
-for name in aetherhost-api aetherhost-dashboard aetherhost-agent aetherhost-api-standby aetherhost-dashboard-standby; do
+for name in aetherhost-api aetherhost-dashboard aetherhost-agent aetherhost-traefik aetherhost-docker-proxy-readonly aetherhost-api-standby aetherhost-dashboard-standby; do
   if docker inspect "$name" >/dev/null 2>&1; then echo "Refusing to overwrite $name" >&2; exit 1; fi
 done
 if docker network inspect rollout-test-net >/dev/null 2>&1; then echo 'Test network already exists' >&2; exit 1; fi

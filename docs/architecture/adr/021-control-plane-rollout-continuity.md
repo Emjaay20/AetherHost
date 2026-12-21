@@ -15,6 +15,10 @@ the expected standby routing marker, or without it when returning to the
 primary. If the primary route cannot be verified, the standby is re-enabled
 and left for operator recovery. Traefik and its read-only
 Docker proxy are not restarted during this application rollout.
+Before migrations or replacement, the rollout compares the running edge
+services' Compose configuration hashes with the requested configuration. If
+they differ, it refuses the normal rollout rather than silently skipping edge
+changes or restarting the shared router.
 
 On failure, temporary standbys are deliberately left in place. A subsequent
 rollout fails closed if they exist; an operator must inspect all four services

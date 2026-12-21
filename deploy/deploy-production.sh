@@ -31,6 +31,9 @@ AETHER_AGENT_IMAGE="$(bash deploy/verify-image.sh ghcr.io/emjaay20/aetherhost-ag
 # Validate dedicated vault configuration before replacing a healthy running API.
 # This isolated entry point loads no application modules and makes no DB calls.
 docker compose -p aetherhost -f docker-compose.prod.yml config --quiet
+# Refuse a normal application rollout before migrations if edge services have
+# unhandled config changes or a previous failed rollout left standbys behind.
+bash deploy/rollout-control-plane.sh --preflight
 docker compose -p aetherhost -f docker-compose.prod.yml run --rm --no-deps --entrypoint node api \
   -e 'new (require("/app/apps/api/dist/common/crypto/secret-vault.service.js").SecretVaultService)()'
 # Exercise the same migration command and generated Prisma client that the API

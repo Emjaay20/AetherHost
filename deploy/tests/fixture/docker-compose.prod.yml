@@ -2,6 +2,7 @@ name: aetherhost
 services:
   traefik:
     image: traefik:v3.7.14
+    container_name: aetherhost-traefik
     command:
       - --providers.docker=true
       - --providers.docker.exposedbydefault=false
@@ -9,6 +10,13 @@ services:
       - --entrypoints.web.address=:80
     ports: ['127.0.0.1::80']
     volumes: ['/var/run/docker.sock:/var/run/docker.sock:ro']
+    networks: [testnet]
+  docker-socket-proxy-readonly:
+    image: node:22-alpine
+    container_name: aetherhost-docker-proxy-readonly
+    command: [node, /fixture/server.js]
+    volumes: ['./server.js:/fixture/server.js:ro']
+    environment: { ROLE: proxy }
     networks: [testnet]
   api:
     image: node:22-alpine

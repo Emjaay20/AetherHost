@@ -3,10 +3,13 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-export ROLLOUT_TEST_LOG="$tmp/calls" ROLLOUT_FAIL='' ROLLOUT_ROUTE_FAIL=''
+export ROLLOUT_TEST_LOG="$tmp/calls" ROLLOUT_FAIL='' ROLLOUT_ROUTE_FAIL='' ROLLOUT_EDGE_DRIFT=''
 docker() {
   printf '%s\n' "$*" >> "$ROLLOUT_TEST_LOG"
   if [[ "$1" == exec && "${3:-}" == touch ]]; then touch "${ROLLOUT_TEST_LOG}.${2}"; fi
+  if [[ "$1" == inspect && "$*" == *com.docker.compose.config-hash* ]]; then if [[ -n "$ROLLOUT_EDGE_DRIFT" ]]; then echo stalehash; else echo mockhash; fi; return 0; fi
+  if [[ "$1" == compose && "$*" == *'config --hash traefik' ]]; then echo 'traefik mockhash'; return 0; fi
+  if [[ "$1" == compose && "$*" == *'config --hash docker-socket-proxy-readonly' ]]; then echo 'docker-socket-proxy-readonly mockhash'; return 0; fi
   if [[ "$1" == inspect && "${2:-}" == -f ]]; then echo unhealthy; return 0; fi
   if [[ "$1" == inspect ]]; then return 1; fi
   if [[ -n "$ROLLOUT_FAIL" && "$*" == *"$ROLLOUT_FAIL" ]]; then return 1; fi
@@ -68,4 +71,8 @@ for failure in api-standby dashboard-primary; do
     echo 'Unverified primary did not cause standby restoration' >&2; exit 1
   fi
 done
+export ROLLOUT_ROUTE_FAIL='' ROLLOUT_EDGE_DRIFT=1
+: > "$ROLLOUT_TEST_LOG"
+if bash deploy/rollout-control-plane.sh --preflight >/dev/null 2>&1; then echo 'Expected edge drift to fail preflight' >&2; exit 1; fi
+if grep -Fq ' up -d ' "$ROLLOUT_TEST_LOG"; then echo 'Edge drift unexpectedly started containers' >&2; exit 1; fi
 echo 'PASS rollout order and failure preservation'

@@ -38,10 +38,20 @@ for name in aetherhost-api-standby aetherhost-dashboard-standby; do
     exit 1
   fi
 done
+# An application rollout must never silently skip a pending edge configuration
+# change. Such a change needs a separate, explicitly planned edge rollout.
+for pair in 'traefik:aetherhost-traefik' 'docker-socket-proxy-readonly:aetherhost-docker-proxy-readonly'; do
+  service="${pair%%:*}"
+  container="${pair#*:}"
+  expected="$("${base[@]}" config --hash "$service" | awk -v service="$service" '$1 == service {print $2}')"
+  actual="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$container")"
+  [[ -n "$expected" && "$actual" == "$expected" ]] || { echo "Edge configuration for $service differs; separate rollout required" >&2; exit 1; }
+done
 # A healthy original is required. Never remove a previous emergency standby.
 docker exec aetherhost-api wget -q --spider http://127.0.0.1:3000/v1/ready
 docker exec aetherhost-dashboard wget -q --spider http://127.0.0.1:3000/docs
 "${standby[@]}" config --quiet
+if [[ "${1:-}" == --preflight ]]; then exit 0; fi
 
 echo 'Starting API standby without replacing the live API'
 "${standby[@]}" up -d --no-deps --no-build --wait --wait-timeout 180 api-standby
