@@ -9,6 +9,8 @@ services:
       - traefik.docker.network=rollout-test-net
       - 'traefik.http.routers.aetherhost-api-standby.rule=Host(`api.test`)'
       - traefik.http.routers.aetherhost-api-standby.priority=10000
+      - traefik.http.routers.aetherhost-api-standby.middlewares=aetherhost-api-standby-marker
+      - traefik.http.middlewares.aetherhost-api-standby-marker.headers.customresponseheaders.X-AetherHost-Rollout=api-standby
       - traefik.http.services.aetherhost-api-standby.loadbalancer.server.port=3000
     healthcheck:
       test: ['CMD-SHELL', 'test ! -e /tmp/aether-rollout-drain && wget -q --spider http://127.0.0.1:3000/v1/ready || exit 1']
@@ -28,6 +30,8 @@ services:
       - traefik.docker.network=rollout-test-net
       - 'traefik.http.routers.aetherhost-dashboard-standby.rule=Host(`dashboard.test`)'
       - traefik.http.routers.aetherhost-dashboard-standby.priority=10000
+      - traefik.http.routers.aetherhost-dashboard-standby.middlewares=aetherhost-dashboard-standby-marker
+      - traefik.http.middlewares.aetherhost-dashboard-standby-marker.headers.customresponseheaders.X-AetherHost-Rollout=dashboard-standby
       - traefik.http.services.aetherhost-dashboard-standby.loadbalancer.server.port=3000
     healthcheck:
       test: ['CMD-SHELL', 'test ! -e /tmp/aether-rollout-drain && wget -q --spider http://127.0.0.1:3000/docs || exit 1']

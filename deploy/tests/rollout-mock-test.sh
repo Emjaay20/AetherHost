@@ -6,12 +6,21 @@ trap 'rm -rf "$tmp"' EXIT
 export ROLLOUT_TEST_LOG="$tmp/calls" ROLLOUT_FAIL=''
 docker() {
   printf '%s\n' "$*" >> "$ROLLOUT_TEST_LOG"
+  if [[ "$1" == exec && "${3:-}" == touch ]]; then touch "${ROLLOUT_TEST_LOG}.${2}"; fi
   if [[ "$1" == inspect && "${2:-}" == -f ]]; then echo unhealthy; return 0; fi
   if [[ "$1" == inspect ]]; then return 1; fi
   if [[ -n "$ROLLOUT_FAIL" && "$*" == *"$ROLLOUT_FAIL" ]]; then return 1; fi
   return 0
 }
 export -f docker
+curl() {
+  local role=dashboard
+  [[ "$*" == *api.aetherhost.app* || "$*" == *api.test* ]] && role=api
+  printf 'HTTP/1.1 200 OK\r\n'
+  if [[ ! -f "${ROLLOUT_TEST_LOG}.aetherhost-${role}-standby" ]]; then printf 'X-AetherHost-Rollout: %s-standby\r\n' "$role"; fi
+  printf '\r\n200'
+}
+export -f curl
 sleep() { :; }
 export -f sleep
 cd "$root"
@@ -36,8 +45,10 @@ if (calls.some(x => x.includes('--remove-orphans') || x.includes('up -d') && (x.
 NODE
 for failure in 'up -d --no-deps --no-build --wait --wait-timeout 180 api-standby' 'up -d --no-deps --no-build --wait --wait-timeout 180 dashboard-standby' 'up -d --no-deps --no-build --wait --wait-timeout 180 api'; do
   : > "$ROLLOUT_TEST_LOG"
+  rm -f "${ROLLOUT_TEST_LOG}.aetherhost-dashboard-standby" "${ROLLOUT_TEST_LOG}.aetherhost-api-standby"
   export ROLLOUT_FAIL="$failure"
   if bash deploy/rollout-control-plane.sh >/dev/null 2>&1; then echo "Expected failure: $failure" >&2; exit 1; fi
+  if ! grep -Fq "$failure" "$ROLLOUT_TEST_LOG"; then echo "Did not reach expected failure: $failure" >&2; exit 1; fi
   if grep -Eq '(^| )stop -t 15 (dashboard-standby|api-standby)|(^| )rm -f dashboard-standby api-standby' "$ROLLOUT_TEST_LOG"; then
     echo 'A failed rollout removed standbys' >&2; exit 1
   fi

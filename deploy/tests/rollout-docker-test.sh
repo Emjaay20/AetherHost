@@ -27,6 +27,7 @@ export ROLLOUT_VERSION=old
 started=true
 docker compose -p aetherhost -f docker-compose.prod.yml up -d --wait --wait-timeout 120
 port="$(docker compose -p aetherhost -f docker-compose.prod.yml port traefik 80 | awk -F: '{print $NF}')"
+export AETHER_ROLLOUT_TEST_PORT="$port"
 for attempt in {1..60}; do
   if curl -fsS -H 'Host: dashboard.test' "http://127.0.0.1:$port/" >/dev/null && curl -fsS -H 'Host: api.test' "http://127.0.0.1:$port/v1/ready" >/dev/null && curl -fsS -H 'Host: customer.test' "http://127.0.0.1:$port/" >/dev/null; then break; fi
   sleep 1
