@@ -18,3 +18,9 @@ publication; those remain separate reliability work. This fix does not add
 support for arbitrary repositories, change runtime versions, or rotate any
 credentials. For leaked database credentials, coordinate a safe replacement,
 update all consumers, verify access, and revoke old credentials.
+
+The HTTP integration test uses a disposable in-memory application, a synthetic
+tenant and non-secret values. It exercises the real controller and service,
+but does not authenticate with Clerk, create a container, or touch production
+data. The separate isolated HTTP/Traefik rollout simulation is tracked in
+PR #105.
