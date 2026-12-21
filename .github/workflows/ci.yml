@@ -402,6 +402,10 @@ jobs:
         env:
           AETHER_ISOLATED_ROLLOUT_TEST: '1'
         run: bash deploy/tests/rollout-docker-test.sh
+      - name: Verify first-release bootstrap in a disposable runner
+        env:
+          AETHER_ISOLATED_BOOTSTRAP_TEST: '1'
+        run: bash deploy/tests/bootstrap-transition-test.sh
 
   publish:
     name: Publish approved release
