@@ -32,6 +32,24 @@ describe('assertWorkloadSpec', () => {
     expect(() => assertWorkloadSpec({ runtime: 'nodejs' })).not.toThrow();
   });
 
+  it('accepts Node source routing and health checks without a prebuilt image', () => {
+    expect(() => assertWorkloadSpec({
+      runtime: 'nodejs', port: 3000, healthPath: '/api/health',
+      envVars: { DATABASE_URL: 'postgresql://example.invalid/demo' },
+    })).not.toThrow();
+  });
+
+  it.each([
+    { port: 65536, healthPath: '/health' },
+    { port: 3000, healthPath: '/../admin' },
+  ])('still validates source routing values', (routing) => {
+    expect(() => assertWorkloadSpec({ runtime: 'nodejs', ...routing })).toThrow(BadRequestException);
+  });
+
+  it.each(['withPostgres', 'withMariaDb', 'withRedis'])('requires an image for managed %s', (field) => {
+    expect(() => assertWorkloadSpec({ runtime: 'nodejs', port: 3000, [field]: true })).toThrow(BadRequestException);
+  });
+
   it('accepts WordPress as a platform-managed workload with a bounded memory budget', () => {
     expect(() =>
       assertWorkloadSpec({

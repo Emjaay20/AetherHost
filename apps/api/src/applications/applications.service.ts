@@ -764,8 +764,29 @@ if __name__ == '__main__':
 
     assertWorkloadSpec({
       runtime: app.runtime,
+      dockerImage: app.dockerImage || undefined,
       envVars,
+      workerCommand: app.workerCommand || undefined,
+      withPostgres: app.withPostgres,
+      withMariaDb: app.withMariaDb,
+      withRedis: app.withRedis,
+      port: app.port ?? undefined,
+      healthPath: app.healthPath || undefined,
+      workloadMemoryMb: app.workloadMemoryMb ?? undefined,
     });
+
+    // Redeploy performs its own tenant and security preflight before storing
+    // the encrypted values. Do not save first and then report a validation
+    // error while leaving the user with a partially applied change.
+    if (shouldRedeploy) {
+      const updated = await this.redeploy(id, tenantId, envVars);
+      await this.recordSecretAudit(app, 'APPLICATION_ENV_UPDATED', actorTenantId, {
+        keyCount: Object.keys(envVars).length,
+        keys: Object.keys(envVars).sort(),
+        redeployRequested: true,
+      });
+      return updated;
+    }
 
     const encrypted = this.secretVault.encrypt(envVars, `application:${app.tenantId}:${app.id}`);
     await this.prisma.application.update({
@@ -780,10 +801,6 @@ if __name__ == '__main__':
       keys: Object.keys(envVars).sort(),
       redeployRequested: shouldRedeploy,
     });
-
-    if (shouldRedeploy) {
-      return this.redeploy(id, tenantId, envVars);
-    }
 
     return { success: true, envVars };
   }
