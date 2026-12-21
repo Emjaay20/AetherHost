@@ -46,5 +46,11 @@ real Docker-provider health behavior, rollback and frontend asset compatibility
 in an isolated replica, and plan a recovery window. In particular, changing
 the deployment entrypoint can affect the release that installs the change: the
 already-running old entrypoint may perform the original in-place replacement.
-The first production rollout must not rely on merging this change alone. Test
-and approve a controlled bootstrap and recovery procedure before merging.
+The first production rollout must not rely on merging this change alone. A
+fresh GitHub-hosted-runner-only bootstrap test constructs a disposable git
+remote and production-like paths, stages the candidate entrypoint in the
+existing root-owned bootstrap mechanism, and confirms the staged rollout—not
+the old in-place Compose command—is called. Docker and image verification are
+mocked in this bootstrap test; the separate traffic simulation uses real Docker
+and Traefik. Neither substitutes for a reviewed production transition,
+compatible database migrations, and a recovery plan.
