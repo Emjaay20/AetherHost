@@ -13,7 +13,8 @@
   "pnpm": {
     "overrides": {
       "cross-spawn": ">=7.1.1",
-      "ws": ">=8.23.0"
+      "ws": ">=8.23.0",
+      "es-toolkit": "1.53.1"
     }
   }
 }
