@@ -145,6 +145,15 @@ func provisionSingleApp(app Application, controlPlaneURL, controlPlaneRoot, proj
 		updateAppStatus(controlPlaneURL, app.ID, "failed")
 		return
 	}
+	if _, _, err := runtimeSpecForApplication(app); err != nil {
+		sendAppLog(controlPlaneURL, app.ID, fmt.Sprintf("[%s] Invalid runtime configuration: %v", time.Now().Format("15:04:05"), err))
+		status := "failed"
+		if supportsBlueGreenDeploy(app) && detectActiveBlueGreenSlot(safeName) != "" {
+			status = "running"
+		}
+		updateAppStatus(controlPlaneURL, app.ID, status)
+		return
+	}
 
 	if app.GithubRepo != "" {
 		if err := syncApplicationRepo(app, appDir, safeName, appLog, controlPlaneURL); err != nil {
@@ -428,7 +437,7 @@ networks:
 		return renderDockerRuntimeCompose(app, safeName, projectsRoot, hostRule, tlsLabels)
 	}
 
-	img, startCmd := runtimeSpec(app.Runtime)
+	img, startCmd, _ := runtimeSpecForApplication(app)
 	return fmt.Sprintf(`
 services:
   app:
