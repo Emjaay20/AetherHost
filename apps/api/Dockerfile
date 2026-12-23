@@ -1,6 +1,8 @@
 # Base image
 FROM node:22-alpine AS base
-RUN apk add --no-cache openssl libc6-compat
+# Refresh Alpine packages before installing dependencies so fixable OS CVEs in
+# the base tag do not get carried into the production image.
+RUN apk upgrade --no-cache && apk add --no-cache openssl libc6-compat
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0

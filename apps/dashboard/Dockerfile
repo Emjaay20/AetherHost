@@ -24,6 +24,8 @@ ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN pnpm --filter @aetherhost/common build && pnpm --filter @aetherhost/domain build && pnpm --filter dashboard build
 
 FROM node:22-alpine AS runner
+# Apply Alpine security updates to the serving image, including BusyBox.
+RUN apk upgrade --no-cache
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
